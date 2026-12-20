@@ -1,0 +1,715 @@
+.vegova-ext-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.55);
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+.vegova-ext-backdrop *,
+.vegova-ext-backdrop *::before,
+.vegova-ext-backdrop *::after {
+  box-sizing: border-box;
+}
+
+.vegova-ext-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 100%);
+  max-height: min(86vh, 820px);
+  overflow: hidden;
+  border-radius: 12px;
+  background: #fff;
+  color: #1f2937;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.35);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.vegova-ext-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #e5e7eb;
+  background: #f8fafc;
+}
+
+.vegova-ext-modal-title {
+  margin: 0;
+  color: #0f6cbf;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.vegova-ext-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #475569;
+  font-size: 1.7rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.vegova-ext-close:hover,
+.vegova-ext-close:focus-visible {
+  background: #e2e8f0;
+  color: #0f172a;
+  outline: none;
+}
+
+.vegova-ext-modal-body {
+  overflow-y: auto;
+  padding: 20px;
+}
+
+.vegova-ext-intro {
+  margin: 0 0 8px;
+}
+
+.vegova-ext-note {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-left: 3px solid #0f6cbf;
+  border-radius: 4px;
+  background: #eff6ff;
+  color: #334155;
+  font-size: 0.9rem;
+}
+
+.vegova-ext-muted {
+  margin: 12px 0;
+  color: #64748b;
+}
+
+.vegova-ext-error {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 0.9rem;
+}
+
+.vegova-ext-upload-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.vegova-ext-file-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 7px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #1f2937;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.vegova-ext-file-input:focus {
+  border-color: #0f6cbf;
+  outline: 2px solid rgba(15, 108, 191, 0.2);
+}
+
+.vegova-ext-selected {
+  min-height: 1.2em;
+  margin: 0 0 12px;
+  color: #64748b;
+  font-size: 0.85rem;
+  word-break: break-word;
+}
+
+.vegova-ext-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.vegova-ext-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.vegova-ext-btn-primary {
+  background: #0f6cbf;
+  border-color: #0f6cbf;
+  color: #fff;
+}
+
+.vegova-ext-btn-primary:hover:not(:disabled) {
+  background: #0b5a9f;
+}
+
+.vegova-ext-btn-secondary {
+  background: #fff;
+  border-color: #cbd5e1;
+  color: #1f2937;
+}
+
+.vegova-ext-btn-secondary:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.vegova-ext-btn-danger {
+  background: #fff;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.vegova-ext-btn-danger:hover:not(:disabled) {
+  background: #fef2f2;
+}
+
+.vegova-ext-btn:focus-visible {
+  outline: 2px solid rgba(15, 108, 191, 0.45);
+  outline-offset: 2px;
+}
+
+.vegova-ext-section-title {
+  margin: 18px 0 8px;
+  color: #334155;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.vegova-ext-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vegova-ext-file-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.vegova-ext-file-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: #0f6cbf;
+}
+
+.vegova-ext-file-info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vegova-ext-file-name {
+  overflow: hidden;
+  color: #1f2937;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vegova-ext-file-meta {
+  color: #64748b;
+  font-size: 0.8rem;
+}
+
+.vegova-ext-file-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.vegova-ext-file-actions .vegova-ext-btn {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 0.82rem;
+}
+
+.vegova-ext-empty {
+  padding: 22px 12px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  color: #64748b;
+  text-align: center;
+}
+
+.vegova-ext-chat-window {
+  height: min(340px, 42vh);
+  min-height: 180px;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.vegova-ext-chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vegova-ext-chat-message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 85%;
+  min-width: 0;
+}
+
+.vegova-ext-chat-message.is-own {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.vegova-ext-chat-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 2px;
+  color: #64748b;
+  font-size: 0.78rem;
+}
+
+.vegova-ext-chat-sender {
+  color: #334155;
+  font-weight: 600;
+}
+
+.vegova-ext-chat-bubble {
+  max-width: 100%;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 0 12px 12px 12px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  color: #1f2937;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.vegova-ext-chat-text {
+  white-space: pre-wrap;
+}
+
+.vegova-ext-chat-bubble > :first-child {
+  margin-top: 0;
+}
+
+.vegova-ext-chat-bubble > :last-child {
+  margin-bottom: 0;
+}
+
+.vegova-ext-chat-message.is-own .vegova-ext-chat-bubble {
+  border-color: #0f6cbf;
+  border-radius: 12px 0 12px 12px;
+  background: #0f6cbf;
+  color: #fff;
+}
+
+.vegova-ext-code-block {
+  max-width: 100%;
+  margin: 6px 0;
+  overflow: hidden;
+  border: 1px solid #111827;
+  border-radius: 8px;
+  background: #1e1f22;
+  color: #e6e7ea;
+  text-align: left;
+  white-space: normal;
+}
+
+.vegova-ext-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  padding: 5px 8px 5px 12px;
+  border-bottom: 1px solid #111827;
+  background: #2b2d31;
+}
+
+.vegova-ext-code-lang {
+  overflow: hidden;
+  color: #b5bac1;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-overflow: ellipsis;
+  text-transform: lowercase;
+  white-space: nowrap;
+}
+
+.vegova-ext-code-copy {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border: 1px solid #4e5058;
+  border-radius: 5px;
+  background: #383a40;
+  color: #e6e7ea;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.vegova-ext-code-copy:hover {
+  background: #4e5058;
+  color: #fff;
+}
+
+.vegova-ext-code-copy.is-copied {
+  border-color: #1f7a4d;
+  background: #1f7a4d;
+  color: #fff;
+}
+
+.vegova-ext-code-copy:focus-visible {
+  outline: 2px solid #6aa9ff;
+  outline-offset: 2px;
+}
+
+.vegova-ext-code-pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  background: #1e1f22;
+  color: #e6e7ea;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  tab-size: 2;
+  white-space: pre;
+}
+
+.vegova-ext-code {
+  color: inherit;
+  font: inherit;
+}
+
+.vegova-ext-chat-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 9px 10px;
+  border: 1px solid #dbe3ee;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: inherit;
+  text-decoration: none;
+}
+
+.vegova-ext-chat-file:hover {
+  background: #eef4fb;
+}
+
+.vegova-ext-chat-file:focus-visible {
+  outline: 2px solid rgba(15, 108, 191, 0.45);
+  outline-offset: 2px;
+}
+
+.vegova-ext-chat-file-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: #0f6cbf;
+}
+
+.vegova-ext-chat-file-icon svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.vegova-ext-chat-file-info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vegova-ext-chat-file-name {
+  overflow: hidden;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vegova-ext-chat-file-meta {
+  color: #64748b;
+  font-size: 0.78rem;
+}
+
+.vegova-ext-chat-file-download {
+  flex: 0 0 auto;
+  color: #0f6cbf;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.vegova-ext-chat-message.is-own .vegova-ext-chat-file {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.vegova-ext-chat-message.is-own .vegova-ext-chat-file:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.vegova-ext-chat-message.is-own .vegova-ext-chat-file-icon,
+.vegova-ext-chat-message.is-own .vegova-ext-chat-file-download {
+  color: #fff;
+}
+
+.vegova-ext-chat-message.is-own .vegova-ext-chat-file-meta {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.vegova-ext-chat-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: #64748b;
+  text-align: center;
+}
+
+.vegova-ext-chat-form {
+  margin-top: 12px;
+}
+
+.vegova-ext-chat-label {
+  display: block;
+  margin-bottom: 6px;
+  color: #334155;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.vegova-ext-chat-selected {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 7px 8px 7px 10px;
+  border: 1px solid #dbe3ee;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.vegova-ext-chat-selected[hidden] {
+  display: none;
+}
+
+.vegova-ext-chat-selected-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: #0f6cbf;
+}
+
+.vegova-ext-chat-selected-icon svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.vegova-ext-chat-selected-info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.vegova-ext-chat-selected-name {
+  overflow: hidden;
+  color: #1f2937;
+  font-size: 0.86rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vegova-ext-chat-selected-size {
+  color: #64748b;
+  font-size: 0.75rem;
+}
+
+.vegova-ext-chat-selected-remove {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.vegova-ext-chat-selected-remove:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.vegova-ext-chat-selected-remove:focus-visible {
+  outline: 2px solid rgba(15, 108, 191, 0.45);
+  outline-offset: 2px;
+}
+
+.vegova-ext-chat-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.vegova-ext-chat-attach-btn {
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 7px 10px;
+  font-size: 0.85rem;
+}
+
+.vegova-ext-chat-attach-icon {
+  display: inline-flex;
+}
+
+.vegova-ext-chat-attach-icon svg {
+  display: block;
+}
+
+.vegova-ext-chat-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 38px;
+  max-height: 140px;
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #1f2937;
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.vegova-ext-chat-input:focus {
+  border-color: #0f6cbf;
+  outline: 2px solid rgba(15, 108, 191, 0.2);
+}
+
+.vegova-ext-chat-hint {
+  margin: 6px 0 0;
+  color: #64748b;
+  font-size: 0.78rem;
+}
+
+.vegova-ext-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 100001;
+  max-width: min(360px, calc(100vw - 40px));
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #fff;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.3);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 0.9rem;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.vegova-ext-toast.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (max-width: 600px) {
+  .vegova-ext-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .vegova-ext-modal {
+    width: 100%;
+    max-height: 92vh;
+    border-radius: 14px 14px 0 0;
+  }
+
+  .vegova-ext-modal-header,
+  .vegova-ext-modal-body {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .vegova-ext-file-row {
+    flex-wrap: wrap;
+  }
+
+  .vegova-ext-file-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .vegova-ext-chat-message {
+    max-width: 92%;
+  }
+
+  .vegova-ext-chat-attach-btn {
+    width: 38px;
+    padding: 0;
+  }
+
+  .vegova-ext-chat-attach-text {
+    display: none;
+  }
+}

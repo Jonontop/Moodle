@@ -1,0 +1,12 @@
+{
+  "name": "vegova-moodle-wrapper",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "check": "node --check server.mjs && node --check wrapper/client.js",
+    "build": "npm run check"
+  }
+}
