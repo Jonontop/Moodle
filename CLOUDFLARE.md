@@ -1,5 +1,8 @@
 # Cloudflare Workers deployment
 
+The Worker is deployed as `moodle` and uses the D1 database `vegova-moodle-wrapper`
+and the R2 bucket `vegova-moodle-wrapper-uploads`.
+
 The project now has two runtimes:
 
 - `node server.mjs` remains available for the original local Node.js server.
