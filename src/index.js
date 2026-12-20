@@ -327,6 +327,196 @@ async function handleAttachment(request, env, fileId) {
   });
 }
 
+function sanitizeOwner(owner) {
+  const clean = String(owner || "").trim();
+  return /^[a-zA-Z0-9:_-]{1,120}$/.test(clean) ? clean : "";
+}
+
+function serializeFileRow(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    size: row.size,
+    type: row.type,
+    addedAt: row.added_at,
+  };
+}
+
+async function handleFiles(request, env) {
+  if (request.method === "GET") {
+    const url = new URL(request.url);
+    const owner = sanitizeOwner(url.searchParams.get("owner"));
+    if (!owner) return errorJson("bad_owner", 400);
+
+    const result = await env.DB.prepare(
+      "SELECT id, name, size, type, added_at FROM files WHERE owner = ? ORDER BY added_at DESC, rowid DESC",
+    )
+      .bind(owner)
+      .all();
+    return json({ files: (result.results || []).map(serializeFileRow) });
+  }
+
+  if (request.method !== "POST") {
+    return new Response(JSON.stringify({ error: "method_not_allowed" }), {
+      status: 405,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        Allow: "GET, POST",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  const contentType = request.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().startsWith("multipart/form-data")) {
+    return errorJson("bad_form", 400);
+  }
+
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (declaredLength > MAX_UPLOAD_BYTES) return errorJson("too_large", 413);
+
+  let raw;
+  try {
+    raw = await request.arrayBuffer();
+  } catch {
+    return errorJson("bad_request", 400);
+  }
+  if (raw.byteLength > MAX_UPLOAD_BYTES) return errorJson("too_large", 413);
+
+  let owner = "";
+  let file = null;
+  try {
+    const form = await new Request(request.url, {
+      method: "POST",
+      headers: { "content-type": contentType },
+      body: raw,
+    }).formData();
+    owner = sanitizeOwner(form.get("owner"));
+    const candidate = form.get("file");
+    if (
+      candidate &&
+      typeof candidate.arrayBuffer === "function" &&
+      typeof candidate.name === "string"
+    ) {
+      file = candidate;
+    }
+  } catch {
+    return errorJson("bad_form", 400);
+  }
+
+  if (!owner) return errorJson("bad_owner", 400);
+  if (!file) return errorJson("empty_file", 400);
+  if (file.size > MAX_FILE_BYTES) return errorJson("file_too_large", 413);
+
+  let bytes;
+  try {
+    bytes = await file.arrayBuffer();
+  } catch {
+    return errorJson("bad_file", 400);
+  }
+  if (bytes.byteLength > MAX_FILE_BYTES) return errorJson("file_too_large", 413);
+
+  const stored = {
+    id: crypto.randomUUID(),
+    name: sanitizeFileName(file.name),
+    size: bytes.byteLength,
+    type: sanitizeMimeType(file.type),
+    addedAt: Date.now(),
+  };
+
+  try {
+    await env.UPLOADS.put(`files/${stored.id}`, bytes, {
+      httpMetadata: { contentType: stored.type },
+      customMetadata: { originalName: stored.name },
+    });
+  } catch (error) {
+    console.error("Could not save private file:", error);
+    return errorJson("storage_failed", 500);
+  }
+
+  try {
+    await env.DB.prepare(
+      "INSERT INTO files (id, owner, name, size, type, added_at) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+      .bind(
+        stored.id,
+        owner,
+        stored.name,
+        stored.size,
+        stored.type,
+        stored.addedAt,
+      )
+      .run();
+  } catch (error) {
+    await env.UPLOADS.delete(`files/${stored.id}`).catch(() => {});
+    console.error("Could not save private file record:", error);
+    return errorJson("storage_failed", 500);
+  }
+
+  return json({ file: stored }, 201);
+}
+
+async function handleFileItem(request, env, fileId) {
+  const url = new URL(request.url);
+  const owner = sanitizeOwner(url.searchParams.get("owner"));
+  if (!owner) return errorJson("bad_owner", 400);
+  if (!isValidFileId(fileId)) return errorJson("not_found", 404);
+
+  if (request.method === "DELETE") {
+    const row = await env.DB.prepare(
+      "SELECT id FROM files WHERE id = ? AND owner = ? LIMIT 1",
+    )
+      .bind(fileId, owner)
+      .first();
+    if (!row) return errorJson("not_found", 404);
+
+    try {
+      await env.DB.prepare("DELETE FROM files WHERE id = ? AND owner = ?")
+        .bind(fileId, owner)
+        .run();
+    } catch (error) {
+      console.error("Could not delete private file record:", error);
+      return errorJson("storage_failed", 500);
+    }
+    await env.UPLOADS.delete(`files/${fileId}`).catch(() => {});
+    return json({ deleted: true });
+  }
+
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response(JSON.stringify({ error: "method_not_allowed" }), {
+      status: 405,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        Allow: "GET, HEAD, DELETE",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  const row = await env.DB.prepare(
+    "SELECT id, name, size, type FROM files WHERE id = ? AND owner = ? LIMIT 1",
+  )
+    .bind(fileId, owner)
+    .first();
+  if (!row) return errorJson("not_found", 404);
+
+  const object = await env.UPLOADS.get(`files/${fileId}`);
+  if (!object) return errorJson("not_found", 404);
+
+  const headers = new Headers({
+    "Content-Type": row.type || "application/octet-stream",
+    "Content-Disposition": contentDisposition(row.name || "file"),
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+  if (row.size != null) headers.set("Content-Length", String(row.size));
+
+  return new Response(request.method === "HEAD" ? null : object.body, {
+    status: 200,
+    headers,
+  });
+}
+
 async function proxyMoodle(request, env) {
   const upstream = new URL(env.MOODLE_ORIGIN || DEFAULT_UPSTREAM);
   const incomingUrl = new URL(request.url);
@@ -443,6 +633,21 @@ export default {
     try {
       if (url.pathname === "/__vegova/api/messages") {
         return await handleMessages(request, env);
+      }
+
+      if (url.pathname === "/__vegova/api/files") {
+        return await handleFiles(request, env);
+      }
+
+      const filesPrefix = "/__vegova/api/files/";
+      if (url.pathname.startsWith(filesPrefix)) {
+        let fileId = "";
+        try {
+          fileId = decodeURIComponent(url.pathname.slice(filesPrefix.length));
+        } catch {
+          return errorJson("not_found", 404);
+        }
+        return await handleFileItem(request, env, fileId);
       }
 
       const attachmentPrefix = "/__vegova/api/attachments/";

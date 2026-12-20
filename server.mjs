@@ -13,6 +13,8 @@ const UPSTREAM = new URL(process.env.MOODLE_ORIGIN || 'https://moodle2.vegova.si
 const CLIENT_DIR = path.join(ROOT, 'wrapper');
 const DATA_DIR = path.join(ROOT, '.wrapper-data');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+const FILES_DIR = path.join(DATA_DIR, 'files');
+const FILES_INDEX = path.join(DATA_DIR, 'files.json');
 const MESSAGES_FILE = path.join(DATA_DIR, 'messages.json');
 const MAX_MESSAGES = 500;
 const MAX_BODY_BYTES = 24 * 1024;
@@ -192,6 +194,214 @@ function saveMessages(messages) {
 }
 
 const messages = loadMessages();
+
+function sanitizeOwner(owner) {
+  const clean = String(owner || '').trim();
+  return /^[a-zA-Z0-9:_-]{1,120}$/.test(clean) ? clean : '';
+}
+
+function isValidFileId(id) {
+  return /^[a-f0-9-]{36}$/i.test(String(id || ''));
+}
+
+function loadFiles() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(FILES_INDEX, 'utf8'));
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item) =>
+        item &&
+        typeof item.id === 'string' &&
+        isValidFileId(item.id) &&
+        typeof item.owner === 'string' &&
+        typeof item.name === 'string' &&
+        Number.isFinite(item.size) &&
+        typeof item.type === 'string' &&
+        Number.isFinite(item.addedAt),
+    );
+  } catch {
+    return [];
+  }
+}
+
+let files = loadFiles();
+
+function saveFiles() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(FILES_INDEX, JSON.stringify(files, null, 2));
+}
+
+async function readFilesPayload(req) {
+  const contentType = String(req.headers['content-type'] || '');
+  if (!contentType.toLowerCase().startsWith('multipart/form-data')) {
+    const error = new Error('bad_form');
+    error.status = 400;
+    throw error;
+  }
+  const raw = await readBody(req, MAX_UPLOAD_BYTES);
+  let form;
+  try {
+    form = await new Request('http://localhost/__vegova/api/files', {
+      method: 'POST',
+      headers: { 'content-type': contentType },
+      body: raw,
+    }).formData();
+  } catch {
+    const error = new Error('bad_form');
+    error.status = 400;
+    throw error;
+  }
+  const file = form.get('file');
+  return {
+    owner: sanitizeOwner(form.get('owner')),
+    file:
+      file && typeof file === 'object' && typeof file.arrayBuffer === 'function' && typeof file.name === 'string'
+        ? file
+        : null,
+  };
+}
+
+async function handleFilesApi(req, res) {
+  if (req.method === 'GET') {
+    const url = new URL(req.url || '/', 'http://localhost');
+    const owner = sanitizeOwner(url.searchParams.get('owner'));
+    if (!owner) {
+      sendJson(res, 400, { error: 'bad_owner' });
+      return;
+    }
+    const list = files
+      .filter((item) => item.owner === owner)
+      .sort((a, b) => b.addedAt - a.addedAt)
+      .map(({ id, name, size, type, addedAt }) => ({ id, name, size, type, addedAt }));
+    sendJson(res, 200, { files: list });
+    return;
+  }
+
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'GET, POST');
+    sendJson(res, 405, { error: 'method_not_allowed' });
+    return;
+  }
+
+  let payload;
+  try {
+    payload = await readFilesPayload(req);
+  } catch (error) {
+    sendJson(res, error.status || 400, { error: error.message || 'bad_request' });
+    return;
+  }
+
+  if (!payload.owner) {
+    sendJson(res, 400, { error: 'bad_owner' });
+    return;
+  }
+  if (!payload.file) {
+    sendJson(res, 400, { error: 'empty_file' });
+    return;
+  }
+  if (payload.file.size > MAX_FILE_BYTES) {
+    sendJson(res, 413, { error: 'file_too_large' });
+    return;
+  }
+
+  let data;
+  try {
+    data = Buffer.from(await payload.file.arrayBuffer());
+  } catch {
+    sendJson(res, 400, { error: 'bad_file' });
+    return;
+  }
+  if (data.length > MAX_FILE_BYTES) {
+    sendJson(res, 413, { error: 'file_too_large' });
+    return;
+  }
+
+  const stored = {
+    id: crypto.randomUUID(),
+    owner: payload.owner,
+    name: sanitizeFileName(payload.file.name),
+    size: data.length,
+    type: sanitizeMimeType(payload.file.type),
+    addedAt: Date.now(),
+  };
+
+  try {
+    fs.mkdirSync(FILES_DIR, { recursive: true });
+    fs.writeFileSync(path.join(FILES_DIR, stored.id), data);
+    files.push(stored);
+    saveFiles();
+  } catch (error) {
+    files = files.filter((item) => item.id !== stored.id);
+    try {
+      fs.rmSync(path.join(FILES_DIR, stored.id), { force: true });
+    } catch {
+      // Ignore cleanup errors.
+    }
+    console.error('Could not save private file:', error.message);
+    sendJson(res, 500, { error: 'storage_failed' });
+    return;
+  }
+
+  const { id, name, size, type, addedAt } = stored;
+  sendJson(res, 201, { file: { id, name, size, type, addedAt } });
+}
+
+function handleFileItem(req, res, fileId) {
+  const url = new URL(req.url || '/', 'http://localhost');
+  const owner = sanitizeOwner(url.searchParams.get('owner'));
+  if (!owner) {
+    sendJson(res, 400, { error: 'bad_owner' });
+    return;
+  }
+  if (!isValidFileId(fileId)) {
+    sendJson(res, 404, { error: 'not_found' });
+    return;
+  }
+
+  const item = files.find((entry) => entry.id === fileId && entry.owner === owner);
+  if (!item) {
+    sendJson(res, 404, { error: 'not_found' });
+    return;
+  }
+  const filePath = path.join(FILES_DIR, item.id);
+
+  if (req.method === 'DELETE') {
+    files = files.filter((entry) => entry.id !== fileId);
+    try {
+      saveFiles();
+      fs.rmSync(filePath, { force: true });
+    } catch (error) {
+      console.error('Could not delete private file:', error.message);
+      sendJson(res, 500, { error: 'storage_failed' });
+      return;
+    }
+    sendJson(res, 200, { deleted: true });
+    return;
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.setHeader('Allow', 'GET, HEAD, DELETE');
+    sendJson(res, 405, { error: 'method_not_allowed' });
+    return;
+  }
+
+  let data;
+  try {
+    data = fs.readFileSync(filePath);
+  } catch {
+    sendJson(res, 404, { error: 'not_found' });
+    return;
+  }
+
+  res.writeHead(200, {
+    'Content-Type': item.type || 'application/octet-stream',
+    'Content-Length': data.length,
+    'Content-Disposition': contentDisposition(item.name),
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(req.method === 'HEAD' ? undefined : data);
+}
 
 function readBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
@@ -529,6 +739,22 @@ const server = http.createServer((req, res) => {
 
   if (pathname === '/__vegova/api/messages') {
     void handleMessagesApi(req, res);
+    return;
+  }
+
+  if (pathname === '/__vegova/api/files') {
+    void handleFilesApi(req, res);
+    return;
+  }
+
+  if (pathname.startsWith('/__vegova/api/files/')) {
+    let fileId = '';
+    try {
+      fileId = decodeURIComponent(pathname.slice('/__vegova/api/files/'.length));
+    } catch {
+      fileId = '';
+    }
+    handleFileItem(req, res, fileId);
     return;
   }
 

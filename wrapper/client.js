@@ -5,10 +5,9 @@
   window.__vegovaExtLoaded = true;
 
   const API = '/__vegova/api/messages';
+  const FILES_API = '/__vegova/api/files';
   const CHAT_ATTACHMENTS = '/__vegova/api/attachments/';
   const MAX_CHAT_FILE_BYTES = 10 * 1024 * 1024;
-  const FILE_DB = 'vegova_wrapper_files';
-  const FILE_STORE = 'files';
   const LOCALE = (document.documentElement.lang || 'sl').toLowerCase().startsWith('en') ? 'en' : 'sl';
   const L = LOCALE === 'en' ? 'en-GB' : 'sl-SI';
 
@@ -18,7 +17,7 @@
       messages: 'Sporočila',
       close: 'Zapri',
       privateFilesIntro: 'Tu lahko naložite svoje zasebne datoteke in jih prenesete ali izbrišete.',
-      privateFilesLocalNote: 'Datoteke se shranijo samo v tem brskalniku.',
+      privateFilesLocalNote: 'Datoteke se shranijo na strežniku in so vezane na vaš račun.',
       selectFiles: 'Izberite datoteke',
       selectedFiles: 'Izbrane datoteke',
       uploadFiles: 'Naloži datoteke',
@@ -58,7 +57,7 @@
       messages: 'Messages',
       close: 'Close',
       privateFilesIntro: 'Upload your private files here, then download or delete them.',
-      privateFilesLocalNote: 'Files are stored only in this browser.',
+      privateFilesLocalNote: 'Files are stored on the server and belong to your account.',
       selectFiles: 'Select files',
       selectedFiles: 'Selected files',
       uploadFiles: 'Upload files',
@@ -305,27 +304,7 @@
     else if (action === 'messages') openMessagesPanel();
   }
 
-  // ---------- Private files (browser IndexedDB) ----------
-
-  let filesDbPromise = null;
-
-  function openFilesDb() {
-    if (!filesDbPromise) {
-      filesDbPromise = new Promise((resolve, reject) => {
-        const request = indexedDB.open(FILE_DB, 1);
-        request.onupgradeneeded = () => {
-          const db = request.result;
-          if (!db.objectStoreNames.contains(FILE_STORE)) {
-            const store = db.createObjectStore(FILE_STORE, { keyPath: 'id' });
-            store.createIndex('owner', 'owner', { unique: false });
-          }
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error('Could not open files store'));
-      });
-    }
-    return filesDbPromise;
-  }
+  // ---------- Private files (wrapper server) ----------
 
   function filesOwner() {
     const userId = currentUserId();
@@ -344,59 +323,48 @@
     return `browser:${anonymous}`;
   }
 
-  async function addStoredFile(owner, file) {
-    const db = await openFilesDb();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(FILE_STORE, 'readwrite');
-      tx.objectStore(FILE_STORE).add({
-        id: newId(),
-        owner,
-        name: file.name,
-        size: file.size,
-        type: file.type || 'application/octet-stream',
-        addedAt: Date.now(),
-        blob: file,
-      });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error || new Error('Could not store file'));
-      tx.onabort = () => reject(tx.error || new Error('Could not store file'));
-    });
+  function fileUrl(id, owner) {
+    return `${FILES_API}/${encodeURIComponent(id)}?owner=${encodeURIComponent(owner)}`;
   }
 
   async function listStoredFiles(owner) {
-    const db = await openFilesDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(FILE_STORE, 'readonly');
-      const request = tx.objectStore(FILE_STORE).index('owner').getAll(owner);
-      request.onsuccess = () => {
-        const files = Array.isArray(request.result) ? request.result : [];
-        resolve(files.sort((a, b) => b.addedAt - a.addedAt));
-      };
-      request.onerror = () => reject(request.error || new Error('Could not read files'));
+    const response = await fetch(`${FILES_API}?owner=${encodeURIComponent(owner)}`, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
     });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    if (!data || !Array.isArray(data.files)) throw new Error('Bad response');
+    return data.files;
   }
 
-  async function removeStoredFile(id) {
-    const db = await openFilesDb();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(FILE_STORE, 'readwrite');
-      tx.objectStore(FILE_STORE).delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error || new Error('Could not delete file'));
-      tx.onabort = () => reject(tx.error || new Error('Could not delete file'));
+  async function addStoredFile(owner, file) {
+    const payload = new FormData();
+    payload.append('owner', owner);
+    payload.append('file', file, file.name);
+    const response = await fetch(FILES_API, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      body: payload,
     });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
   }
 
-  function downloadStoredFile(file) {
-    const blob = file.blob instanceof Blob ? file.blob : new Blob([file.blob], { type: file.type || 'application/octet-stream' });
-    const url = URL.createObjectURL(blob);
+  async function removeStoredFile(owner, id) {
+    const response = await fetch(fileUrl(id, owner), {
+      method: 'DELETE',
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  }
+
+  function downloadStoredFile(file, owner) {
     const link = document.createElement('a');
-    link.href = url;
+    link.href = fileUrl(file.id, owner);
     link.download = file.name || 'file';
     document.body.append(link);
     link.click();
     link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   const FILE_ICON =
@@ -467,7 +435,7 @@
         const actions = h('span', 'vegova-ext-file-actions');
         const downloadButton = h('button', 'vegova-ext-btn vegova-ext-btn-secondary', t('download'));
         downloadButton.type = 'button';
-        downloadButton.addEventListener('click', () => downloadStoredFile(file));
+        downloadButton.addEventListener('click', () => downloadStoredFile(file, filesOwner()));
 
         const deleteButton = h('button', 'vegova-ext-btn vegova-ext-btn-danger', t('delete'));
         deleteButton.type = 'button';
@@ -475,7 +443,7 @@
         deleteButton.addEventListener('click', async () => {
           deleteButton.disabled = true;
           try {
-            await removeStoredFile(file.id);
+            await removeStoredFile(filesOwner(), file.id);
             showToast(t('fileDeleted'));
             await refresh();
           } catch (error) {

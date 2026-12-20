@@ -6,13 +6,14 @@ The project now has two runtimes:
 - `src/index.js` is the Cloudflare Worker implementation used in production.
 
 The Worker keeps the original Moodle proxy behavior, injects the existing files from
-`wrapper/`, and moves shared chat persistence to D1 and chat attachments to R2.
-The private-files feature in the browser remains in IndexedDB and does not need a
-Cloudflare bucket.
+`wrapper/`, and stores chat messages, chat attachments and private files on Cloudflare:
+messages and file metadata in D1, chat attachments and private files in R2.
+The browser no longer stores files in IndexedDB.
 
 ## 1. Create Cloudflare resources
 
-Run these commands from the repository root after installing dependencies:
+Run these commands from the repository root after installing dependencies. Skip any
+step that already exists; Wrangler then reports that the resource already exists.
 
 ```bash
 npm install
@@ -21,8 +22,9 @@ npx wrangler d1 create vegova-moodle-wrapper
 npx wrangler r2 bucket create vegova-moodle-wrapper-uploads
 ```
 
-The D1 command prints a database ID. Copy that value into `wrangler.jsonc`,
-replacing `REPLACE_WITH_D1_DATABASE_ID`.
+The D1 command prints a database ID. Copy that value into `wrangler.jsonc`
+as the `database_id` of the `DB` binding. The current project already uses the
+database `vegova-moodle-wrapper` and the bucket `vegova-moodle-wrapper-uploads`.
 
 ## 2. Create the D1 schema
 
@@ -71,4 +73,6 @@ Create the D1 database and R2 bucket first, and replace the D1 placeholder in
 - R2 binding: `UPLOADS`
 - Static asset binding: `ASSETS`
 
-The private-files feature remains browser-local in IndexedDB, as in the original app.
+The private-files feature now uses the server API `/__vegova/api/files`.
+In the Worker, metadata is in the D1 table `files` and file bytes are in R2 under
+`files/<id>`. The local Node server stores them in `.wrapper-data/`.
