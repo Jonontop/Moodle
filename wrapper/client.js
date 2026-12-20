@@ -15,7 +15,7 @@
   const STRINGS = {
     sl: {
       privateFiles: 'Zasebne datoteke',
-      messages: 'Sporočila',
+      messages: 'Skupinski klepet',
       close: 'Zapri',
       privateFilesIntro: 'Tu lahko naložite svoje zasebne datoteke in jih prenesete ali izbrišete.',
       privateFilesLocalNote: 'Datoteke se shranijo na strežniku in so vezane na vaš račun.',
@@ -56,7 +56,7 @@
     },
     en: {
       privateFiles: 'Private files',
-      messages: 'Messages',
+      messages: 'Shared chat',
       close: 'Close',
       privateFilesIntro: 'Upload your private files here, then download or delete them.',
       privateFilesLocalNote: 'Files are stored on the server and belong to your account.',
