@@ -1,12 +1,19 @@
 {
   "name": "vegova-moodle-wrapper",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "node server.mjs",
+    "dev:worker": "wrangler dev",
     "start": "node server.mjs",
-    "check": "node --check server.mjs && node --check wrapper/client.js",
-    "build": "npm run check"
+    "check": "node --check server.mjs && node --check src/index.js && node --check wrapper/client.js",
+    "build": "npm run check",
+    "deploy": "wrangler deploy",
+    "db:local": "wrangler d1 migrations apply vegova-moodle-wrapper --local",
+    "db:remote": "wrangler d1 migrations apply vegova-moodle-wrapper --remote"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
   }
 }
