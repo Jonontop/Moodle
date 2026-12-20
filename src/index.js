@@ -44,7 +44,7 @@ function contentDisposition(name) {
   const encoded = encodeURIComponent(name).replace(/[!'()*]/g, (char) =>
     "%" + char.charCodeAt(0).toString(16).toUpperCase(),
   );
-  return \`attachment; filename="\${fallback}"; filename*=UTF-8''\${encoded}\`;
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
 }
 
 function isHtml(contentType) {
@@ -72,8 +72,8 @@ function rewriteFromUpstream(value, upstream, origin) {
   return String(value)
     .split(escapedUpstream).join(escapedLocal)
     .split(upstream.origin).join(origin)
-    .split(\`//\${upstreamHost}\`).join(\`//\${localHost}\`)
-    .split(\`\\/\\/\${upstreamHost}\`).join(\`\\/\\/\${localHost}\`)
+    .split(`//${upstreamHost}`).join(`//${localHost}`)
+    .split(`\\/\\/${upstreamHost}`).join(`\\/\\/${localHost}`)
     .split(encodeURIComponent(upstream.origin)).join(encodeURIComponent(origin));
 }
 
@@ -94,15 +94,15 @@ function injectIntoHtml(html) {
   let output = html;
 
   if (/<\/head>/i.test(output)) {
-    output = output.replace(/<\/head>/i, \`\${style}\\n</head>\`);
+    output = output.replace(/<\/head>/i, `${style}\n</head>`);
   } else {
-    output = \`\${style}\\n\${output}\`;
+    output = `${style}\n${output}`;
   }
 
   if (/<\/body>/i.test(output)) {
-    output = output.replace(/<\/body>/i, \`\${script}\\n</body>\`);
+    output = output.replace(/<\/body>/i, `${script}\n</body>`);
   } else {
-    output = \`\${output}\\n\${script}\`;
+    output = `${output}\n${script}`;
   }
 
   return output;
@@ -221,7 +221,7 @@ async function handleMessages(request, env) {
     };
 
     try {
-      await env.UPLOADS.put(\`chat/\${fileId}\`, bytes, {
+      await env.UPLOADS.put(`chat/${fileId}`, bytes, {
         httpMetadata: { contentType: attachment.type },
         customMetadata: { originalName: attachment.name },
       });
@@ -248,7 +248,7 @@ async function handleMessages(request, env) {
       )
       .run();
   } catch (error) {
-    if (fileId) await env.UPLOADS.delete(\`chat/\${fileId}\`).catch(() => {});
+    if (fileId) await env.UPLOADS.delete(`chat/${fileId}`).catch(() => {});
     console.error("Could not save message:", error);
     return errorJson("storage_failed", 500);
   }
@@ -270,7 +270,7 @@ async function handleMessages(request, env) {
       await Promise.all(
         obsolete.results
           .filter((row) => row.file_id)
-          .map((row) => env.UPLOADS.delete(\`chat/\${row.file_id}\`)),
+          .map((row) => env.UPLOADS.delete(`chat/${row.file_id}`)),
       );
     }
   } catch (error) {
@@ -310,7 +310,7 @@ async function handleAttachment(request, env, fileId) {
 
   if (!row) return errorJson("not_found", 404);
 
-  const object = await env.UPLOADS.get(\`chat/\${fileId}\`);
+  const object = await env.UPLOADS.get(`chat/${fileId}`);
   if (!object) return errorJson("not_found", 404);
 
   const headers = new Headers({
@@ -331,7 +331,7 @@ async function proxyMoodle(request, env) {
   const upstream = new URL(env.MOODLE_ORIGIN || DEFAULT_UPSTREAM);
   const incomingUrl = new URL(request.url);
   const targetUrl = new URL(
-    \`\${incomingUrl.pathname}\${incomingUrl.search}\`,
+    `${incomingUrl.pathname}${incomingUrl.search}`,
     upstream.origin,
   );
   const origin = incomingUrl.origin;
