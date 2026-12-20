@@ -9,6 +9,8 @@
   const CHAT_ATTACHMENTS = '/__vegova/api/attachments/';
   const MAX_CHAT_FILE_BYTES = 10 * 1024 * 1024;
   const MAX_PRIVATE_FILE_BYTES = 25 * 1024 * 1024;
+  const EKM_HOME = '/ekm/';
+  const IS_EKM_ROUTE = location.pathname === '/ekm' || location.pathname.startsWith('/ekm/');
   const LOCALE = (document.documentElement.lang || 'sl').toLowerCase().startsWith('en') ? 'en' : 'sl';
   const L = LOCALE === 'en' ? 'en-GB' : 'sl-SI';
 
@@ -127,6 +129,8 @@
       '.usermenu .usertext',
       '.usermenu .userbutton .usertext',
       '.logininfo a',
+      'li.avatar-user .username-movil',
+      'li.avatar-user .user-header .name',
     ];
 
     for (const selector of selectors) {
@@ -196,7 +200,7 @@
     const container = menu.closest('.dropdown, .dropup, .btn-group') || menu.parentElement;
     menu.classList.remove('show');
     if (container) {
-      container.classList.remove('show');
+      container.classList.remove('show', 'open');
       container.querySelectorAll('[aria-expanded="true"]').forEach((toggle) => {
         toggle.setAttribute('aria-expanded', 'false');
       });
@@ -240,25 +244,84 @@
     const items = [];
     if (!nativeFiles) items.push({ action: 'files', label: t('privateFiles') });
     items.push({ action: 'messages', label: t('messages') });
+    if (IS_EKM_ROUTE) items.push({ href: '/', label: 'Moodle' });
+    else items.push({ href: EKM_HOME, label: 'EKM' });
 
     for (const item of items) {
       const link = h('a', 'dropdown-item vegova-ext-menu-item', item.label);
-      link.href = '#';
       link.setAttribute('role', 'menuitem');
-      link.dataset.vegovaExtItem = item.action;
-      link.addEventListener('click', (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        closeMoodleDropdown(menu);
-        openPanel(item.action);
-      });
+      if (item.href) {
+        link.href = item.href;
+        link.dataset.vegovaExtItem = 'app-link';
+      } else {
+        link.href = '#';
+        link.dataset.vegovaExtItem = item.action;
+        link.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          closeMoodleDropdown(menu);
+          openPanel(item.action);
+        });
+      }
       if (logout && logout.parentNode === menu) menu.insertBefore(link, logout);
       else menu.appendChild(link);
     }
   }
 
+  // ---------- EKM (Chamilo) menu injection ----------
+
+  function findEkmMenus() {
+    const menus = new Set();
+    document.querySelectorAll('li.avatar-user ul.dropdown-menu').forEach((menu) => {
+      menus.add(menu);
+    });
+    return menus;
+  }
+
+  function addEkmMenuItems(menu) {
+    if (menu.querySelector('[data-vegova-ext-item]')) return;
+
+    const logoutLink = menu.querySelector('a#logout_button, a[href*="logout=logout"]');
+    const logoutItem = logoutLink ? logoutLink.closest('li') : null;
+
+    const items = [
+      { action: 'files', icon: 'fa-folder-open', label: t('privateFiles') },
+      { action: 'messages', icon: 'fa-comments', label: t('messages') },
+      { href: '/', icon: 'fa-graduation-cap', label: 'Moodle' },
+    ];
+
+    for (const item of items) {
+      const row = h('li', 'user-body');
+      const link = h('a');
+      const icon = h('em', `fa ${item.icon}`);
+      icon.setAttribute('aria-hidden', 'true');
+
+      if (item.href) {
+        link.href = item.href;
+        link.title = item.label;
+        link.dataset.vegovaExtItem = 'app-link';
+      } else {
+        link.href = '#';
+        link.title = item.label;
+        link.dataset.vegovaExtItem = item.action;
+        link.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          closeMoodleDropdown(menu);
+          openPanel(item.action);
+        });
+      }
+
+      link.append(icon, document.createTextNode(` ${item.label}`));
+      row.append(link);
+      if (logoutItem && logoutItem.parentNode === menu) menu.insertBefore(row, logoutItem);
+      else menu.append(row);
+    }
+  }
+
   function syncMenus() {
     findProfileMenus().forEach(addMenuItems);
+    findEkmMenus().forEach(addEkmMenuItems);
   }
 
   function scheduleMenuSync() {
@@ -266,7 +329,18 @@
     menuSyncTimer = window.setTimeout(syncMenus, 100);
   }
 
+  function rememberMoodleOwner() {
+    const id = currentUserId();
+    if (!id) return;
+    try {
+      localStorage.setItem('vegova_wrapper_owner', `moodle-user:${id}`);
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
   function startMenuSync() {
+    rememberMoodleOwner();
     syncMenus();
     window.setTimeout(syncMenus, 600);
     window.setTimeout(syncMenus, 1800);
@@ -335,9 +409,30 @@
 
   // ---------- Private files (wrapper server) ----------
 
+  // One owner is shared by Moodle and EKM pages on the same browser.
+  // When a Moodle user is signed in, the owner is tied to that Moodle account
+  // and stored so EKM pages use the same files.
+  const OWNER_STORAGE_KEY = 'vegova_wrapper_owner';
+
   function filesOwner() {
     const userId = currentUserId();
-    if (userId) return `moodle-user:${userId}`;
+    if (userId) {
+      const owner = `moodle-user:${userId}`;
+      try {
+        localStorage.setItem(OWNER_STORAGE_KEY, owner);
+      } catch {
+        // Ignore storage errors.
+      }
+      return owner;
+    }
+
+    let stored = '';
+    try {
+      stored = localStorage.getItem(OWNER_STORAGE_KEY) || '';
+    } catch {
+      stored = '';
+    }
+    if (/^[a-zA-Z0-9:_-]{1,120}$/.test(stored)) return stored;
 
     let anonymous = '';
     try {

@@ -1,4 +1,6 @@
 const DEFAULT_UPSTREAM = "https://moodle2.vegova.si";
+const DEFAULT_EKM_UPSTREAM = "https://ekm.vegova.si";
+const EKM_PREFIX = "/ekm";
 const MAX_MESSAGES = 500;
 const MAX_BODY_BYTES = 24 * 1024;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -53,6 +55,10 @@ function isHtml(contentType) {
   return String(contentType || "").toLowerCase().startsWith("text/html");
 }
 
+function isCss(contentType) {
+  return String(contentType || "").toLowerCase().startsWith("text/css");
+}
+
 function isRewritable(contentType) {
   const type = String(contentType || "").toLowerCase();
   return (
@@ -65,22 +71,55 @@ function isRewritable(contentType) {
   );
 }
 
-function rewriteFromUpstream(value, upstream, origin) {
+function rewriteFromUpstream(value, upstream, localBase) {
   const upstreamHost = upstream.host;
-  const localHost = new URL(origin).host;
+  const localUrl = new URL(localBase);
+  const localHost = localUrl.host;
+  const localPrefix = localUrl.pathname.replace(/\/$/, "");
   const escapedUpstream = upstream.origin.replaceAll("/", "\\/");
-  const escapedLocal = origin.replaceAll("/", "\\/");
+  const escapedLocal = localBase.replaceAll("/", "\\/");
+  const escapedHostPrefix = `${localHost}${localPrefix}`.replaceAll("/", "\\/");
 
   return String(value)
     .split(escapedUpstream).join(escapedLocal)
-    .split(upstream.origin).join(origin)
-    .split(`//${upstreamHost}`).join(`//${localHost}`)
-    .split(`\\/\\/${upstreamHost}`).join(`\\/\\/${localHost}`)
-    .split(encodeURIComponent(upstream.origin)).join(encodeURIComponent(origin));
+    .split(upstream.origin).join(localBase)
+    .split(`//${upstreamHost}`).join(`//${localHost}${localPrefix}`)
+    .split(`\\/\\/${upstreamHost}`).join(`\\/\\/${escapedHostPrefix}`)
+    .split(encodeURIComponent(upstream.origin)).join(encodeURIComponent(localBase));
 }
 
-function rewriteToUpstream(value, upstream, origin) {
-  return String(value).split(origin).join(upstream.origin);
+function rewriteToUpstream(value, upstream, localBase) {
+  return String(value).split(localBase).join(upstream.origin);
+}
+
+function prefixRootRelative(value, prefix) {
+  if (!prefix) return value;
+  const attrPattern =
+    /(\b(?:href|src|action|poster|formaction|data-src|data-url|data-href|data-action)\s*=\s*["'])\/(?!\/|ekm\/)([^"']*)(["'])/gi;
+  let output = String(value).replace(
+    attrPattern,
+    (_match, before, rest, after) => `${before}${prefix}/${rest}${after}`,
+  );
+  const urlPattern = /url\(\s*(["']?)\/(?!\/|ekm\/)([^"')]*)\1\s*\)/gi;
+  output = output.replace(
+    urlPattern,
+    (_match, quote, rest) => `url(${quote}${prefix}/${rest}${quote})`,
+  );
+  return output;
+}
+
+function rewriteLocation(value, upstream, localBase, prefix) {
+  let output = rewriteFromUpstream(value, upstream, localBase);
+  if (
+    prefix &&
+    output.startsWith("/") &&
+    !output.startsWith("//") &&
+    !output.startsWith(`${prefix}/`) &&
+    output !== prefix
+  ) {
+    output = `${prefix}${output}`;
+  }
+  return output;
 }
 
 function rewriteSetCookie(cookie) {
@@ -519,14 +558,14 @@ async function handleFileItem(request, env, fileId) {
   });
 }
 
-async function proxyMoodle(request, env) {
-  const upstream = new URL(env.MOODLE_ORIGIN || DEFAULT_UPSTREAM);
+async function proxyUpstream(request, env, upstream, prefix = "") {
   const incomingUrl = new URL(request.url);
-  const targetUrl = new URL(
-    `${incomingUrl.pathname}${incomingUrl.search}`,
-    upstream.origin,
-  );
   const origin = incomingUrl.origin;
+  const localBase = origin + prefix;
+  const upstreamPath = prefix
+    ? incomingUrl.pathname.slice(prefix.length) || "/"
+    : incomingUrl.pathname;
+  const targetUrl = new URL(`${upstreamPath}${incomingUrl.search}`, upstream.origin);
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.delete("host");
@@ -537,7 +576,7 @@ async function proxyMoodle(request, env) {
   if (requestHeaders.has("referer")) {
     requestHeaders.set(
       "referer",
-      rewriteToUpstream(requestHeaders.get("referer"), upstream, origin),
+      rewriteToUpstream(requestHeaders.get("referer"), upstream, localBase),
     );
   }
   if (!requestHeaders.has("user-agent")) {
@@ -557,9 +596,9 @@ async function proxyMoodle(request, env) {
   try {
     upstreamResponse = await fetch(targetUrl, init);
   } catch (error) {
-    console.error("Moodle proxy error:", error);
+    console.error(`${upstream.host} proxy error:`, error);
     return new Response(
-      '<!doctype html><html lang="sl"><meta charset="utf-8"><title>Napaka | Vegova ovoj</title><body style="font-family:sans-serif;padding:2rem"><h1>Povezava do Moodle ni uspela</h1><p>Preverite internetno povezavo in poskusite znova.</p></body></html>',
+      '<!doctype html><html lang="sl"><meta charset="utf-8"><title>Napaka | Vegova ovoj</title><body style="font-family:sans-serif;padding:2rem"><h1>Povezava do strežnika ni uspela</h1><p>Preverite internetno povezavo in poskusite znova.</p></body></html>',
       {
         status: 502,
         headers: {
@@ -593,7 +632,7 @@ async function proxyMoodle(request, env) {
   if (responseHeaders.has("location")) {
     responseHeaders.set(
       "location",
-      rewriteFromUpstream(responseHeaders.get("location"), upstream, origin),
+      rewriteLocation(responseHeaders.get("location"), upstream, localBase, prefix),
     );
   }
 
@@ -614,7 +653,10 @@ async function proxyMoodle(request, env) {
   }
 
   let body = await upstreamResponse.text();
-  body = rewriteFromUpstream(body, upstream, origin);
+  body = rewriteFromUpstream(body, upstream, localBase);
+  if (prefix && (isHtml(contentType) || isCss(contentType))) {
+    body = prefixRootRelative(body, prefix);
+  }
   if (isHtml(contentType)) body = injectIntoHtml(body);
 
   responseHeaders.delete("content-length");
@@ -670,7 +712,17 @@ export default {
         return env.ASSETS.fetch(request);
       }
 
-      return await proxyMoodle(request, env);
+      if (url.pathname === EKM_PREFIX) {
+        return Response.redirect(`${url.origin}${EKM_PREFIX}/${url.search}`, 302);
+      }
+
+      if (url.pathname.startsWith(`${EKM_PREFIX}/`)) {
+        const ekmUpstream = new URL(env.EKM_ORIGIN || DEFAULT_EKM_UPSTREAM);
+        return await proxyUpstream(request, env, ekmUpstream, EKM_PREFIX);
+      }
+
+      const moodleUpstream = new URL(env.MOODLE_ORIGIN || DEFAULT_UPSTREAM);
+      return await proxyUpstream(request, env, moodleUpstream, "");
     } catch (error) {
       console.error("Unhandled Worker error:", error);
       return errorJson("internal_error", 500);

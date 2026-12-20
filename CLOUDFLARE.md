@@ -1,17 +1,30 @@
 # Cloudflare Workers deployment
 
-The Worker is deployed as `moodle` and uses the D1 database `vegova-moodle-wrapper`
-and the R2 bucket `vegova-moodle-wrapper-uploads`.
+The wrapper serves two sites from one address:
 
-The project now has two runtimes:
+- Moodle at `/`
+- EKM at `/ekm/`
 
-- `node server.mjs` remains available for the original local Node.js server.
-- `src/index.js` is the Cloudflare Worker implementation used in production.
+Both sites keep their own UI. The wrapper only adds its menu items (private files,
+shared chat, a link to the other site) and injects `wrapper/client.js` and
+`wrapper/client.css`. Private files are shared between the two sites for the same
+browser session: when a Moodle user is signed in, the same owner
+(`moodle-user:<id>`) is stored in `localStorage` and used on both sites.
 
-The Worker keeps the original Moodle proxy behavior, injects the existing files from
-`wrapper/`, and stores chat messages, chat attachments and private files on Cloudflare:
-messages and file metadata in D1, chat attachments and private files in R2.
-The browser no longer stores files in IndexedDB.
+The current combined version uses the Worker name `vegova-wrapper` and the D1
+database `vegova-moodle-wrapper` and the R2 bucket `vegova-moodle-wrapper-uploads`.
+The earlier Moodle-only version is kept as the `moodle` Worker and as the git tag
+`moodle-only-backup`.
+
+The project has two runtimes:
+
+- `node server.mjs` is the local Node.js server (`npm run dev`).
+- `src/index.js` is the Cloudflare Worker implementation.
+
+The wrapper keeps the original Moodle and EKM proxy behavior, injects the existing
+files from `wrapper/`, and stores chat messages, chat attachments and private files
+on the server: messages and file metadata in D1, chat attachments and private files
+in R2 for the Worker, or in `.wrapper-data/` for the Node server.
 
 ## 1. Create Cloudflare resources
 
@@ -72,6 +85,8 @@ Create the D1 database and R2 bucket first, and replace the D1 placeholder in
 ## Configuration
 
 - `MOODLE_ORIGIN`: upstream Moodle URL, currently `https://moodle2.vegova.si`
+- `EKM_ORIGIN`: upstream EKM URL, currently `https://ekm.vegova.si`
+- EKM path prefix: `/ekm` (set in `server.mjs` and `src/index.js`)
 - D1 binding: `DB`
 - R2 binding: `UPLOADS`
 - Static asset binding: `ASSETS`

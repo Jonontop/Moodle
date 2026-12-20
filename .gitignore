@@ -3,3 +3,4 @@ dist
 *.tsbuildinfo
 *.log
 .wrapper-data
+.wrangler

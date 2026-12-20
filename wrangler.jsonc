@@ -1,6 +1,6 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	"name": "moodle",
+	"name": "vegova-wrapper",
 	"main": "src/index.js",
 	"workers_dev": true,
 	"compatibility_date": "2026-12-20",
@@ -8,7 +8,8 @@
 		"enabled": true
 	},
 	"vars": {
-		"MOODLE_ORIGIN": "https://moodle2.vegova.si"
+		"MOODLE_ORIGIN": "https://moodle2.vegova.si",
+		"EKM_ORIGIN": "https://ekm.vegova.si"
 	},
 	"assets": {
 		"directory": "./wrapper",

@@ -10,6 +10,8 @@ const HOST = '127.0.0.1';
 const requestedPort = Number(process.env.PORT);
 const PORT = Number.isInteger(requestedPort) && requestedPort > 0 ? requestedPort : 5173;
 const UPSTREAM = new URL(process.env.MOODLE_ORIGIN || 'https://moodle2.vegova.si');
+const EKM_UPSTREAM = new URL(process.env.EKM_ORIGIN || 'https://ekm.vegova.si');
+const EKM_PREFIX = '/ekm';
 const CLIENT_DIR = path.join(ROOT, 'wrapper');
 const DATA_DIR = path.join(ROOT, '.wrapper-data');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
@@ -28,22 +30,55 @@ function localOrigin(req) {
   return `${proto}://${req.headers.host || `${HOST}:${PORT}`}`;
 }
 
-function rewriteFromUpstream(value, origin) {
-  const upstreamHost = UPSTREAM.host;
-  const localHost = new URL(origin).host;
-  const escapedUpstream = UPSTREAM.origin.replaceAll('/', '\\/');
-  const escapedLocal = origin.replaceAll('/', '\\/');
+function rewriteFromUpstream(value, localBase, upstream) {
+  const upstreamHost = upstream.host;
+  const localUrl = new URL(localBase);
+  const localHost = localUrl.host;
+  const localPrefix = localUrl.pathname.replace(/\/$/, '');
+  const escapedUpstream = upstream.origin.replaceAll('/', '\\/');
+  const escapedLocal = localBase.replaceAll('/', '\\/');
+  const escapedHostPrefix = `${localHost}${localPrefix}`.replaceAll('/', '\\/');
 
   return String(value)
     .split(escapedUpstream).join(escapedLocal)
-    .split(UPSTREAM.origin).join(origin)
-    .split(`//${upstreamHost}`).join(`//${localHost}`)
-    .split(`\\/\\/${upstreamHost}`).join(`\\/\\/${localHost}`)
-    .split(encodeURIComponent(UPSTREAM.origin)).join(encodeURIComponent(origin));
+    .split(upstream.origin).join(localBase)
+    .split(`//${upstreamHost}`).join(`//${localHost}${localPrefix}`)
+    .split(`\\/\\/${upstreamHost}`).join(`\\/\\/${escapedHostPrefix}`)
+    .split(encodeURIComponent(upstream.origin)).join(encodeURIComponent(localBase));
 }
 
-function rewriteToUpstream(value, origin) {
-  return String(value).split(origin).join(UPSTREAM.origin);
+function rewriteToUpstream(value, localBase, upstream) {
+  return String(value).split(localBase).join(upstream.origin);
+}
+
+function prefixRootRelative(value, prefix) {
+  if (!prefix) return value;
+  const attrPattern =
+    /(\b(?:href|src|action|poster|formaction|data-src|data-url|data-href|data-action)\s*=\s*["'])\/(?!\/|ekm\/)([^"']*)(["'])/gi;
+  let out = String(value).replace(
+    attrPattern,
+    (_match, before, rest, after) => `${before}${prefix}/${rest}${after}`,
+  );
+  const urlPattern = /url\(\s*(["']?)\/(?!\/|ekm\/)([^"')]*)\1\s*\)/gi;
+  out = out.replace(
+    urlPattern,
+    (_match, quote, rest) => `url(${quote}${prefix}/${rest}${quote})`,
+  );
+  return out;
+}
+
+function rewriteLocation(value, localBase, upstream, prefix) {
+  let out = rewriteFromUpstream(value, localBase, upstream);
+  if (
+    prefix &&
+    out.startsWith('/') &&
+    !out.startsWith('//') &&
+    !out.startsWith(`${prefix}/`) &&
+    out !== prefix
+  ) {
+    out = `${prefix}${out}`;
+  }
+  return out;
 }
 
 function rewriteSetCookie(cookie) {
@@ -78,6 +113,10 @@ function injectIntoHtml(html) {
 
 function isHtml(contentType) {
   return String(contentType || '').toLowerCase().startsWith('text/html');
+}
+
+function isCss(contentType) {
+  return String(contentType || '').toLowerCase().startsWith('text/css');
 }
 
 function isRewritable(contentType) {
@@ -638,22 +677,26 @@ function serveClientFile(req, res, pathname) {
   });
 }
 
-function proxyRequest(req, res) {
+function proxyRequest(req, res, target) {
+  const { upstream, prefix } = target;
   const origin = localOrigin(req);
+  const localBase = origin + prefix;
+  const requestUrl = new URL(req.url || '/', origin);
+  const upstreamPath = prefix ? requestUrl.pathname.slice(prefix.length) || '/' : requestUrl.pathname;
   const headers = { ...req.headers };
 
   delete headers.host;
   delete headers.connection;
   delete headers['proxy-connection'];
   delete headers['accept-encoding'];
-  headers.host = UPSTREAM.host;
+  headers.host = upstream.host;
   headers['accept-encoding'] = 'identity';
   headers['user-agent'] = headers['user-agent'] || 'VegovaMoodleWrapper/1.0';
 
-  if (headers.origin) headers.origin = UPSTREAM.origin;
-  if (headers.referer) headers.referer = rewriteToUpstream(headers.referer, origin);
+  if (headers.origin) headers.origin = upstream.origin;
+  if (headers.referer) headers.referer = rewriteToUpstream(headers.referer, localBase, upstream);
 
-  const targetUrl = new URL(req.url || '/', UPSTREAM.origin);
+  const targetUrl = new URL(`${upstreamPath}${requestUrl.search}`, upstream.origin);
   const transport = targetUrl.protocol === 'https:' ? https : http;
 
   const upstreamReq = transport.request(
@@ -676,7 +719,7 @@ function proxyRequest(req, res) {
         responseHeaders['set-cookie'] = [].concat(responseHeaders['set-cookie']).map(rewriteSetCookie);
       }
       if (responseHeaders.location) {
-        responseHeaders.location = rewriteFromUpstream(responseHeaders.location, origin);
+        responseHeaders.location = rewriteLocation(responseHeaders.location, localBase, upstream, prefix);
       }
 
       const contentType = responseHeaders['content-type'];
@@ -694,7 +737,10 @@ function proxyRequest(req, res) {
       upstreamRes.on('data', (chunk) => chunks.push(chunk));
       upstreamRes.on('end', () => {
         let text = Buffer.concat(chunks).toString('utf8');
-        text = rewriteFromUpstream(text, origin);
+        text = rewriteFromUpstream(text, localBase, upstream);
+        if (prefix && (isHtml(contentType) || isCss(contentType))) {
+          text = prefixRootRelative(text, prefix);
+        }
         if (isHtml(contentType)) text = injectIntoHtml(text);
         const body = Buffer.from(text, 'utf8');
 
@@ -710,18 +756,18 @@ function proxyRequest(req, res) {
   );
 
   upstreamReq.setTimeout(30000, () => {
-    upstreamReq.destroy(new Error('Moodle request timed out'));
+    upstreamReq.destroy(new Error('Upstream request timed out'));
   });
 
   upstreamReq.on('error', (error) => {
-    console.error('Moodle proxy error:', error.message);
+    console.error(`${upstream.host} proxy error:`, error.message);
     if (res.headersSent) {
       res.destroy();
       return;
     }
     const body = Buffer.from(
       '<!doctype html><html lang="sl"><meta charset="utf-8"><title>Napaka | Vegova ovoj</title>' +
-        '<body style="font-family:sans-serif;padding:2rem"><h1>Povezava do Moodle ni uspela</h1>' +
+        '<body style="font-family:sans-serif;padding:2rem"><h1>Povezava do strežnika ni uspela</h1>' +
         '<p>Preverite internetno povezavo in poskusite znova.</p></body></html>',
     );
     res.writeHead(502, {
@@ -737,7 +783,8 @@ function proxyRequest(req, res) {
 }
 
 const server = http.createServer((req, res) => {
-  const pathname = new URL(req.url || '/', `http://${req.headers.host || `${HOST}:${PORT}`}`).pathname;
+  const requestUrl = new URL(req.url || '/', `http://${req.headers.host || `${HOST}:${PORT}`}`);
+  const pathname = requestUrl.pathname;
 
   if (pathname === '/__vegova/api/messages') {
     void handleMessagesApi(req, res);
@@ -776,10 +823,22 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  proxyRequest(req, res);
+  if (pathname === EKM_PREFIX) {
+    res.writeHead(302, { Location: `${EKM_PREFIX}/${requestUrl.search}` });
+    res.end();
+    return;
+  }
+
+  if (pathname.startsWith(`${EKM_PREFIX}/`)) {
+    proxyRequest(req, res, { upstream: EKM_UPSTREAM, prefix: EKM_PREFIX });
+    return;
+  }
+
+  proxyRequest(req, res, { upstream: UPSTREAM, prefix: '' });
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Vegova Moodle wrapper: http://${HOST}:${PORT}/`);
-  console.log(`Real Moodle upstream: ${UPSTREAM.origin}`);
+  console.log(`Vegova wrapper: http://${HOST}:${PORT}/`);
+  console.log(`Moodle upstream: ${UPSTREAM.origin}`);
+  console.log(`EKM upstream: ${EKM_UPSTREAM.origin}${EKM_PREFIX}/`);
 });
