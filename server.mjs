@@ -20,6 +20,8 @@ const MAX_MESSAGES = 500;
 const MAX_BODY_BYTES = 24 * 1024;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = MAX_FILE_BYTES + 2 * 1024 * 1024;
+const MAX_PRIVATE_FILE_BYTES = 25 * 1024 * 1024;
+const MAX_PRIVATE_UPLOAD_BYTES = MAX_PRIVATE_FILE_BYTES + 2 * 1024 * 1024;
 
 function localOrigin(req) {
   const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
@@ -238,7 +240,7 @@ async function readFilesPayload(req) {
     error.status = 400;
     throw error;
   }
-  const raw = await readBody(req, MAX_UPLOAD_BYTES);
+  const raw = await readBody(req, MAX_PRIVATE_UPLOAD_BYTES);
   let form;
   try {
     form = await new Request('http://localhost/__vegova/api/files', {
@@ -299,7 +301,7 @@ async function handleFilesApi(req, res) {
     sendJson(res, 400, { error: 'empty_file' });
     return;
   }
-  if (payload.file.size > MAX_FILE_BYTES) {
+  if (payload.file.size > MAX_PRIVATE_FILE_BYTES) {
     sendJson(res, 413, { error: 'file_too_large' });
     return;
   }
@@ -311,7 +313,7 @@ async function handleFilesApi(req, res) {
     sendJson(res, 400, { error: 'bad_file' });
     return;
   }
-  if (data.length > MAX_FILE_BYTES) {
+  if (data.length > MAX_PRIVATE_FILE_BYTES) {
     sendJson(res, 413, { error: 'file_too_large' });
     return;
   }

@@ -8,6 +8,7 @@
   const FILES_API = '/__vegova/api/files';
   const CHAT_ATTACHMENTS = '/__vegova/api/attachments/';
   const MAX_CHAT_FILE_BYTES = 10 * 1024 * 1024;
+  const MAX_PRIVATE_FILE_BYTES = 25 * 1024 * 1024;
   const LOCALE = (document.documentElement.lang || 'sl').toLowerCase().startsWith('en') ? 'en' : 'sl';
   const L = LOCALE === 'en' ? 'en-GB' : 'sl-SI';
 
@@ -43,6 +44,7 @@
       attachFile: 'Pripni datoteko',
       removeFile: 'Odstrani datoteko',
       fileTooLarge: 'Datoteka je prevelika. Največja velikost je 10 MB.',
+      privateFileTooLarge: 'Datoteka je prevelika. Največja velikost je 25 MB.',
       copyCode: 'Kopiraj',
       copied: 'Kopirano!',
       copyFailed: 'Kopiranje ni uspelo.',
@@ -83,6 +85,7 @@
       attachFile: 'Attach file',
       removeFile: 'Remove file',
       fileTooLarge: 'The file is too large. The maximum size is 10 MB.',
+      privateFileTooLarge: 'The file is too large. The maximum size is 25 MB.',
       copyCode: 'Copy',
       copied: 'Copied!',
       copyFailed: 'Could not copy.',
@@ -347,7 +350,17 @@
       headers: { Accept: 'application/json' },
       body: payload,
     });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) {
+      let code = '';
+      try {
+        const data = await response.json();
+        code = data && data.error ? data.error : '';
+      } catch {
+        code = '';
+      }
+      if (response.status === 413 || code === 'file_too_large') throw new Error('file_too_large');
+      throw new Error(`HTTP ${response.status}`);
+    }
   }
 
   async function removeStoredFile(owner, id) {
@@ -460,10 +473,10 @@
       listWrap.append(list);
     }
 
-    async function refresh() {
+    async function refresh(clearError = true) {
       try {
         const files = await listStoredFiles(filesOwner());
-        setError('');
+        if (clearError) setError('');
         renderFiles(files);
       } catch (error) {
         console.error(error);
@@ -485,11 +498,33 @@
 
       try {
         const owner = filesOwner();
-        for (const file of files) await addStoredFile(owner, file);
-        input.value = '';
-        setError('');
-        showToast(t('uploadSuccess'));
-        await refresh();
+        let uploaded = 0;
+        let tooLarge = false;
+        let failed = false;
+
+        for (const file of files) {
+          if (file.size > MAX_PRIVATE_FILE_BYTES) {
+            tooLarge = true;
+            continue;
+          }
+          try {
+            await addStoredFile(owner, file);
+            uploaded += 1;
+          } catch (error) {
+            console.error(error);
+            if (error && error.message === 'file_too_large') tooLarge = true;
+            else failed = true;
+          }
+        }
+
+        if (uploaded > 0) {
+          input.value = '';
+          showToast(t('uploadSuccess'));
+        }
+        await refresh(false);
+        if (tooLarge) setError(t('privateFileTooLarge'));
+        else if (failed) setError(t('uploadError'));
+        else setError('');
       } catch (error) {
         console.error(error);
         setError(t('uploadError'));

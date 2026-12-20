@@ -3,6 +3,8 @@ const MAX_MESSAGES = 500;
 const MAX_BODY_BYTES = 24 * 1024;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = MAX_FILE_BYTES + 2 * 1024 * 1024;
+const MAX_PRIVATE_FILE_BYTES = 25 * 1024 * 1024;
+const MAX_PRIVATE_UPLOAD_BYTES = MAX_PRIVATE_FILE_BYTES + 2 * 1024 * 1024;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -373,7 +375,7 @@ async function handleFiles(request, env) {
   }
 
   const declaredLength = Number(request.headers.get("content-length") || 0);
-  if (declaredLength > MAX_UPLOAD_BYTES) return errorJson("too_large", 413);
+  if (declaredLength > MAX_PRIVATE_UPLOAD_BYTES) return errorJson("file_too_large", 413);
 
   let raw;
   try {
@@ -381,7 +383,7 @@ async function handleFiles(request, env) {
   } catch {
     return errorJson("bad_request", 400);
   }
-  if (raw.byteLength > MAX_UPLOAD_BYTES) return errorJson("too_large", 413);
+  if (raw.byteLength > MAX_PRIVATE_UPLOAD_BYTES) return errorJson("file_too_large", 413);
 
   let owner = "";
   let file = null;
@@ -406,7 +408,7 @@ async function handleFiles(request, env) {
 
   if (!owner) return errorJson("bad_owner", 400);
   if (!file) return errorJson("empty_file", 400);
-  if (file.size > MAX_FILE_BYTES) return errorJson("file_too_large", 413);
+  if (file.size > MAX_PRIVATE_FILE_BYTES) return errorJson("file_too_large", 413);
 
   let bytes;
   try {
@@ -414,7 +416,7 @@ async function handleFiles(request, env) {
   } catch {
     return errorJson("bad_file", 400);
   }
-  if (bytes.byteLength > MAX_FILE_BYTES) return errorJson("file_too_large", 413);
+  if (bytes.byteLength > MAX_PRIVATE_FILE_BYTES) return errorJson("file_too_large", 413);
 
   const stored = {
     id: crypto.randomUUID(),
