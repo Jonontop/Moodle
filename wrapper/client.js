@@ -203,17 +203,43 @@
     }
   }
 
+  function bindNativePrivateFiles(menu) {
+    const nativeLink = Array.from(menu.querySelectorAll('a')).find((item) =>
+      /\/user\/files\.php(\?|$)/.test(item.getAttribute('href') || ''),
+    );
+    if (!nativeLink) return null;
+    if (nativeLink.dataset.vegovaFilesBound) return nativeLink;
+    nativeLink.dataset.vegovaFilesBound = '1';
+
+    nativeLink.addEventListener('click', (event) => {
+      if (
+        event.button !== 0 ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      closeMoodleDropdown(menu);
+      openPanel('files');
+    });
+    return nativeLink;
+  }
+
   function addMenuItems(menu) {
+    const nativeFiles = bindNativePrivateFiles(menu);
     if (menu.querySelector('[data-vegova-ext-item]')) return;
 
     const logout = Array.from(menu.querySelectorAll('a, button')).find((item) =>
       (item.getAttribute('href') || '').includes('/login/logout.php'),
     );
 
-    const items = [
-      { action: 'files', label: t('privateFiles') },
-      { action: 'messages', label: t('messages') },
-    ];
+    const items = [];
+    if (!nativeFiles) items.push({ action: 'files', label: t('privateFiles') });
+    items.push({ action: 'messages', label: t('messages') });
 
     for (const item of items) {
       const link = h('a', 'dropdown-item vegova-ext-menu-item', item.label);
