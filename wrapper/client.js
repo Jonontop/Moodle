@@ -18,7 +18,6 @@
     sl: {
       privateFiles: 'Zasebne datoteke',
       messages: 'Skupinski klepet',
-      sideMenu: 'Orodja',
       close: 'Zapri',
       privateFilesIntro: 'Tu lahko naložite svoje zasebne datoteke in jih prenesete ali izbrišete.',
       privateFilesLocalNote: 'Datoteke se shranijo na strežniku in so vezane na vaš račun.',
@@ -60,7 +59,6 @@
     en: {
       privateFiles: 'Private files',
       messages: 'Shared chat',
-      sideMenu: 'Tools',
       close: 'Close',
       privateFilesIntro: 'Upload your private files here, then download or delete them.',
       privateFilesLocalNote: 'Files are stored on the server and belong to your account.',
@@ -245,14 +243,27 @@
     );
 
     const items = [];
+    if (!nativeFiles) items.push({ action: 'files', label: t('privateFiles') });
+    items.push({ action: 'messages', label: t('messages') });
     if (IS_EKM_ROUTE) items.push({ href: '/', label: 'Moodle' });
     else items.push({ href: EKM_HOME, label: 'EKM' });
 
     for (const item of items) {
       const link = h('a', 'dropdown-item vegova-ext-menu-item', item.label);
       link.setAttribute('role', 'menuitem');
-      link.href = item.href;
-      link.dataset.vegovaExtItem = 'app-link';
+      if (item.href) {
+        link.href = item.href;
+        link.dataset.vegovaExtItem = 'app-link';
+      } else {
+        link.href = '#';
+        link.dataset.vegovaExtItem = item.action;
+        link.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          closeMoodleDropdown(menu);
+          openPanel(item.action);
+        });
+      }
       if (logout && logout.parentNode === menu) menu.insertBefore(link, logout);
       else menu.appendChild(link);
     }
@@ -274,100 +285,39 @@
     const logoutLink = menu.querySelector('a#logout_button, a[href*="logout=logout"]');
     const logoutItem = logoutLink ? logoutLink.closest('li') : null;
 
-    const items = [{ href: '/', icon: 'fa-graduation-cap', label: 'Moodle' }];
+    const items = [
+      { action: 'files', icon: 'fa-folder-open', label: t('privateFiles') },
+      { action: 'messages', icon: 'fa-comments', label: t('messages') },
+      { href: '/', icon: 'fa-graduation-cap', label: 'Moodle' },
+    ];
 
     for (const item of items) {
       const row = h('li', 'user-body');
       const link = h('a');
       const icon = h('em', `fa ${item.icon}`);
       icon.setAttribute('aria-hidden', 'true');
-      link.href = item.href;
-      link.title = item.label;
-      link.dataset.vegovaExtItem = 'app-link';
+
+      if (item.href) {
+        link.href = item.href;
+        link.title = item.label;
+        link.dataset.vegovaExtItem = 'app-link';
+      } else {
+        link.href = '#';
+        link.title = item.label;
+        link.dataset.vegovaExtItem = item.action;
+        link.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          closeMoodleDropdown(menu);
+          openPanel(item.action);
+        });
+      }
+
       link.append(icon, document.createTextNode(` ${item.label}`));
       row.append(link);
       if (logoutItem && logoutItem.parentNode === menu) menu.insertBefore(row, logoutItem);
       else menu.append(row);
     }
-  }
-
-  // ---------- Right-side hidden menu ----------
-
-  let sideMenu = null;
-
-  const SIDE_ICONS = {
-    files:
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>',
-    messages:
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>',
-  };
-
-  function closeSideMenu() {
-    if (!sideMenu) return;
-    sideMenu.panel.hidden = true;
-    sideMenu.toggle.setAttribute('aria-expanded', 'false');
-  }
-
-  function openSideMenu() {
-    if (!sideMenu) return;
-    sideMenu.panel.hidden = false;
-    sideMenu.toggle.setAttribute('aria-expanded', 'true');
-  }
-
-  function ensureSideMenu() {
-    if (sideMenu && document.body.contains(sideMenu.root)) return sideMenu;
-    const root = h('div', 'vegova-ext-side');
-    root.dataset.vegovaExtSide = '1';
-
-    const panel = h('div', 'vegova-ext-side-panel');
-    panel.id = 'vegova-ext-side-panel';
-    panel.hidden = true;
-
-    const items = [
-      { action: 'files', label: t('privateFiles') },
-      { action: 'messages', label: t('messages') },
-    ];
-    for (const item of items) {
-      const button = h('button', 'vegova-ext-side-item');
-      button.type = 'button';
-      const icon = h('span', 'vegova-ext-side-icon');
-      icon.innerHTML = SIDE_ICONS[item.action] || '';
-      button.append(icon, document.createTextNode(item.label));
-      button.addEventListener('click', () => {
-        closeSideMenu();
-        openPanel(item.action);
-      });
-      panel.append(button);
-    }
-
-    const toggle = h('button', 'vegova-ext-side-toggle');
-    toggle.type = 'button';
-    toggle.setAttribute('aria-controls', 'vegova-ext-side-panel');
-    toggle.setAttribute('aria-expanded', 'false');
-    toggle.setAttribute('aria-label', t('sideMenu'));
-    toggle.title = t('sideMenu');
-    toggle.innerHTML =
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<path d="M15 18l-6-6 6-6"></path></svg>';
-    toggle.addEventListener('click', () => {
-      if (panel.hidden) openSideMenu();
-      else closeSideMenu();
-    });
-
-    root.append(panel, toggle);
-    document.body.append(root);
-    sideMenu = { root, panel, toggle };
-
-    document.addEventListener('mousedown', (event) => {
-      if (!sideMenu || sideMenu.panel.hidden) return;
-      if (event.target instanceof Node && !sideMenu.root.contains(event.target)) closeSideMenu();
-    });
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && sideMenu && !sideMenu.panel.hidden) closeSideMenu();
-    });
-    return sideMenu;
   }
 
   function syncMenus() {
@@ -382,7 +332,6 @@
 
   function startMenuSync() {
     ownerReady = rememberMoodleOwner();
-    ensureSideMenu();
     syncMenus();
     window.setTimeout(syncMenus, 600);
     window.setTimeout(syncMenus, 1800);
