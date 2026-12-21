@@ -1,3 +1,7 @@
+// Cloudflare Worker version of the Vegova wrapper.
+// It proxies Moodle at / and EKM at /ekm, injects wrapper/client.js and
+// wrapper/client.css, and serves the shared chat and private-files APIs.
+// Messages and file metadata are stored in D1. Files are stored in R2.
 const DEFAULT_UPSTREAM = "https://moodle2.vegova.si";
 const DEFAULT_EKM_UPSTREAM = "https://ekm.vegova.si";
 const EKM_PREFIX = "/ekm";

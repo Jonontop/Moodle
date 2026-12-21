@@ -1,3 +1,7 @@
+// Local Node.js server for the Vegova wrapper.
+// It proxies Moodle at / and EKM at /ekm, injects wrapper/client.js and
+// wrapper/client.css, and serves the shared chat and private-files APIs.
+// Data is stored in the .wrapper-data/ folder.
 import http from 'node:http';
 import https from 'node:https';
 import fs from 'node:fs';
@@ -495,11 +499,13 @@ function handleFileItem(req, res, fileId) {
   const filePath = path.join(FILES_DIR, item.id);
 
   if (req.method === 'DELETE') {
+    const previousFiles = files;
     files = files.filter((entry) => entry.id !== fileId);
     try {
       saveFiles();
       fs.rmSync(filePath, { force: true });
     } catch (error) {
+      files = previousFiles;
       console.error('Could not delete private file:', error.message);
       sendJson(res, 500, { error: 'storage_failed' });
       return;
@@ -676,14 +682,16 @@ async function handleMessagesApi(req, res) {
   if (attachment) message.file = attachment;
 
   messages.push(message);
+  let removed = [];
   if (messages.length > MAX_MESSAGES) {
-    messages.splice(0, messages.length - MAX_MESSAGES);
+    removed = messages.splice(0, messages.length - MAX_MESSAGES);
   }
 
   try {
     saveMessages(messages);
   } catch (error) {
-    messages.pop();
+    messages.splice(messages.length - 1, 1);
+    if (removed.length) messages.unshift(...removed);
     if (attachment) deleteAttachment(attachment.id);
     console.error('Could not save messages:', error.message);
     sendJson(res, 500, { error: 'storage_failed' });
