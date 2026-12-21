@@ -175,6 +175,7 @@
   // ---------- Profile menu injection ----------
 
   let menuSyncTimer = 0;
+  let ownerReady = Promise.resolve();
 
   function findProfileMenus() {
     const menus = new Set();
@@ -329,18 +330,8 @@
     menuSyncTimer = window.setTimeout(syncMenus, 100);
   }
 
-  function rememberMoodleOwner() {
-    const id = currentUserId();
-    if (!id) return;
-    try {
-      localStorage.setItem('vegova_wrapper_owner', `moodle-user:${id}`);
-    } catch {
-      // Ignore storage errors.
-    }
-  }
-
   function startMenuSync() {
-    rememberMoodleOwner();
+    ownerReady = rememberMoodleOwner();
     syncMenus();
     window.setTimeout(syncMenus, 600);
     window.setTimeout(syncMenus, 1800);
@@ -413,38 +404,101 @@
   // When a Moodle user is signed in, the owner is tied to that Moodle account
   // and stored so EKM pages use the same files.
   const OWNER_STORAGE_KEY = 'vegova_wrapper_owner';
+  const OWNER_PATTERN = /^[a-zA-Z0-9:_-]{1,120}$/;
+
+  function readStorage(key) {
+    try {
+      return localStorage.getItem(key) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  function writeStorage(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
+  function removeStorage(key) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
+  function storedOwner() {
+    const stored = readStorage(OWNER_STORAGE_KEY);
+    return OWNER_PATTERN.test(stored) ? stored : '';
+  }
+
+  function browserOwner() {
+    let anonymous = readStorage('vegova_wrapper_anon');
+    if (!anonymous) {
+      anonymous = newId();
+      writeStorage('vegova_wrapper_anon', anonymous);
+    }
+    return `browser:${anonymous}`;
+  }
+
+  async function moveStoredFiles(from, to) {
+    const response = await fetch(`${FILES_API}/move`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ from, to }),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json().catch(() => ({}));
+  }
+
+  // One stored owner is shared by Moodle and EKM on the same browser.
+  // Signed out on Moodle: clear the stored owner.
+  // Signed in on Moodle: move browser-owned files to the Moodle user owner.
+  async function rememberMoodleOwner() {
+    if (IS_EKM_ROUTE) return;
+
+    const id = currentUserId();
+    if (!id) {
+      removeStorage(OWNER_STORAGE_KEY);
+      return;
+    }
+
+    const owner = `moodle-user:${id}`;
+    const stored = storedOwner();
+    const anonymous = readStorage('vegova_wrapper_anon');
+    const candidates = new Set();
+    if (stored.startsWith('browser:')) candidates.add(stored);
+    if (anonymous) candidates.add(`browser:${anonymous}`);
+    candidates.delete(owner);
+
+    for (const from of candidates) {
+      try {
+        await moveStoredFiles(from, owner);
+      } catch (error) {
+        console.error('Could not move browser files:', error);
+        writeStorage(OWNER_STORAGE_KEY, owner);
+        return;
+      }
+    }
+
+    if (anonymous) removeStorage('vegova_wrapper_anon');
+    writeStorage(OWNER_STORAGE_KEY, owner);
+  }
 
   function filesOwner() {
     const userId = currentUserId();
     if (userId) {
       const owner = `moodle-user:${userId}`;
-      try {
-        localStorage.setItem(OWNER_STORAGE_KEY, owner);
-      } catch {
-        // Ignore storage errors.
-      }
+      writeStorage(OWNER_STORAGE_KEY, owner);
       return owner;
     }
 
-    let stored = '';
-    try {
-      stored = localStorage.getItem(OWNER_STORAGE_KEY) || '';
-    } catch {
-      stored = '';
-    }
-    if (/^[a-zA-Z0-9:_-]{1,120}$/.test(stored)) return stored;
-
-    let anonymous = '';
-    try {
-      anonymous = localStorage.getItem('vegova_wrapper_anon') || '';
-      if (!anonymous) {
-        anonymous = newId();
-        localStorage.setItem('vegova_wrapper_anon', anonymous);
-      }
-    } catch {
-      anonymous = 'session';
-    }
-    return `browser:${anonymous}`;
+    const stored = storedOwner();
+    if (stored) return stored;
+    return browserOwner();
   }
 
   function fileUrl(id, owner) {
@@ -596,6 +650,7 @@
 
     async function refresh(clearError = true) {
       try {
+        await ownerReady;
         const files = await listStoredFiles(filesOwner());
         if (clearError) setError('');
         renderFiles(files);
@@ -618,6 +673,7 @@
       updateControls();
 
       try {
+        await ownerReady;
         const owner = filesOwner();
         let uploaded = 0;
         let tooLarge = false;

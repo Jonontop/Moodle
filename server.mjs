@@ -12,6 +12,9 @@ const PORT = Number.isInteger(requestedPort) && requestedPort > 0 ? requestedPor
 const UPSTREAM = new URL(process.env.MOODLE_ORIGIN || 'https://moodle2.vegova.si');
 const EKM_UPSTREAM = new URL(process.env.EKM_ORIGIN || 'https://ekm.vegova.si');
 const EKM_PREFIX = '/ekm';
+const MOODLE_COOKIE_PATTERN = /^(moodlesession|moodleid)/i;
+const EKM_COOKIE_PATTERN = /^(ch_|chamilo|ekm_|phpsessid$|guid$)/i;
+const seenCookies = { moodle: new Set(), ekm: new Set() };
 const CLIENT_DIR = path.join(ROOT, 'wrapper');
 const DATA_DIR = path.join(ROOT, '.wrapper-data');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
@@ -79,6 +82,34 @@ function rewriteLocation(value, localBase, upstream, prefix) {
     out = `${prefix}${out}`;
   }
   return out;
+}
+
+function cookieName(value) {
+  const text = String(value || '');
+  const eq = text.indexOf('=');
+  return (eq === -1 ? text : text.slice(0, eq)).trim();
+}
+
+function filterRequestCookies(value, site) {
+  const other = site === 'ekm' ? 'moodle' : 'ekm';
+  const pattern = other === 'moodle' ? MOODLE_COOKIE_PATTERN : EKM_COOKIE_PATTERN;
+  const kept = String(value || '')
+    .split(';')
+    .filter((part) => {
+      const name = cookieName(part);
+      if (!name) return false;
+      if (pattern.test(name)) return false;
+      return !seenCookies[other].has(name);
+    })
+    .map((part) => part.trim());
+  return kept.join('; ');
+}
+
+function recordResponseCookies(setCookie, site) {
+  for (const cookie of [].concat(setCookie || [])) {
+    const name = cookieName(cookie);
+    if (name) seenCookies[site].add(name);
+  }
 }
 
 function rewriteSetCookie(cookie) {
@@ -387,6 +418,63 @@ async function handleFilesApi(req, res) {
   sendJson(res, 201, { file: { id, name, size, type, addedAt } });
 }
 
+async function handleFilesMoveApi(req, res) {
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    sendJson(res, 405, { error: 'method_not_allowed' });
+    return;
+  }
+
+  let raw;
+  try {
+    raw = await readBody(req, MAX_BODY_BYTES);
+  } catch (error) {
+    sendJson(res, error.status || 400, { error: error.message || 'bad_request' });
+    return;
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(raw.toString('utf8') || '{}');
+  } catch {
+    sendJson(res, 400, { error: 'bad_json' });
+    return;
+  }
+
+  const from = sanitizeOwner(payload && payload.from);
+  const to = sanitizeOwner(payload && payload.to);
+  if (!from || !to) {
+    sendJson(res, 400, { error: 'bad_owner' });
+    return;
+  }
+  if (!from.startsWith('browser:') || !to.startsWith('moodle-user:')) {
+    sendJson(res, 400, { error: 'bad_move' });
+    return;
+  }
+
+  const previous = files.map((item) => item.owner);
+  let moved = 0;
+  for (const item of files) {
+    if (item.owner === from) {
+      item.owner = to;
+      moved += 1;
+    }
+  }
+  if (moved) {
+    try {
+      saveFiles();
+    } catch (error) {
+      files.forEach((item, index) => {
+        item.owner = previous[index];
+      });
+      console.error('Could not move private files:', error.message);
+      sendJson(res, 500, { error: 'storage_failed' });
+      return;
+    }
+  }
+  sendJson(res, 200, { moved });
+}
+
 function handleFileItem(req, res, fileId) {
   const url = new URL(req.url || '/', 'http://localhost');
   const owner = sanitizeOwner(url.searchParams.get('owner'));
@@ -678,7 +766,7 @@ function serveClientFile(req, res, pathname) {
 }
 
 function proxyRequest(req, res, target) {
-  const { upstream, prefix } = target;
+  const { upstream, prefix, site } = target;
   const origin = localOrigin(req);
   const localBase = origin + prefix;
   const requestUrl = new URL(req.url || '/', origin);
@@ -692,6 +780,12 @@ function proxyRequest(req, res, target) {
   headers.host = upstream.host;
   headers['accept-encoding'] = 'identity';
   headers['user-agent'] = headers['user-agent'] || 'VegovaMoodleWrapper/1.0';
+
+  if (headers.cookie) {
+    const filtered = filterRequestCookies(headers.cookie, site);
+    if (filtered) headers.cookie = filtered;
+    else delete headers.cookie;
+  }
 
   if (headers.origin) headers.origin = upstream.origin;
   if (headers.referer) headers.referer = rewriteToUpstream(headers.referer, localBase, upstream);
@@ -716,6 +810,7 @@ function proxyRequest(req, res, target) {
       delete responseHeaders['content-security-policy-report-only'];
 
       if (responseHeaders['set-cookie']) {
+        recordResponseCookies(responseHeaders['set-cookie'], site);
         responseHeaders['set-cookie'] = [].concat(responseHeaders['set-cookie']).map(rewriteSetCookie);
       }
       if (responseHeaders.location) {
@@ -796,6 +891,11 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (pathname === '/__vegova/api/files/move') {
+    void handleFilesMoveApi(req, res);
+    return;
+  }
+
   if (pathname.startsWith('/__vegova/api/files/')) {
     let fileId = '';
     try {
@@ -830,11 +930,11 @@ const server = http.createServer((req, res) => {
   }
 
   if (pathname.startsWith(`${EKM_PREFIX}/`)) {
-    proxyRequest(req, res, { upstream: EKM_UPSTREAM, prefix: EKM_PREFIX });
+    proxyRequest(req, res, { upstream: EKM_UPSTREAM, prefix: EKM_PREFIX, site: 'ekm' });
     return;
   }
 
-  proxyRequest(req, res, { upstream: UPSTREAM, prefix: '' });
+  proxyRequest(req, res, { upstream: UPSTREAM, prefix: '', site: 'moodle' });
 });
 
 server.listen(PORT, HOST, () => {
