@@ -3,12 +3,21 @@
   inset: 0;
   z-index: 100000;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgba(15, 23, 42, 0.55);
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+  background: rgba(15, 23, 42, 0.4);
   box-sizing: border-box;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+@keyframes vegova-ext-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
 }
 
 .vegova-ext-backdrop *,
@@ -20,15 +29,16 @@
 .vegova-ext-modal {
   display: flex;
   flex-direction: column;
-  width: min(680px, 100%);
-  max-height: min(86vh, 820px);
+  width: min(560px, 100vw);
+  height: 100%;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 0;
   background: #fff;
   color: #1f2937;
-  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.35);
+  box-shadow: -18px 0 50px rgba(15, 23, 42, 0.28);
   font-size: 15px;
   line-height: 1.5;
+  animation: vegova-ext-slide-in 0.2s ease-out;
 }
 
 .vegova-ext-modal-header {
@@ -73,6 +83,7 @@
 }
 
 .vegova-ext-modal-body {
+  flex: 1 1 auto;
   overflow-y: auto;
   padding: 20px;
 }
@@ -674,15 +685,8 @@
 }
 
 @media (max-width: 600px) {
-  .vegova-ext-backdrop {
-    align-items: flex-end;
-    padding: 0;
-  }
-
   .vegova-ext-modal {
     width: 100%;
-    max-height: 92vh;
-    border-radius: 14px 14px 0 0;
   }
 
   .vegova-ext-modal-header,
